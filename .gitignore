@@ -1,0 +1,26 @@
+.DS_Store
+.idea/
+*.iml
+.gradle/
+build/
+out/
+run/
+logs/
+bin/
+*.log
+
+# Local secrets and machine-specific overrides
+.env
+.env.*
+local.properties
+*.keystore
+*.jks
+
+# Minecraft runtime data
+saves/
+resourcepacks/
+shaderpacks/
+crash-reports/
+
+# Forge / Gradle generated files
+src/generated/
