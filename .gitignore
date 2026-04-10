@@ -1,13 +1,21 @@
 .DS_Store
 .idea/
 *.iml
+*.ipr
+*.iws
+.settings/
+.metadata/
+.classpath
+.project
 .gradle/
 build/
 out/
 run/
 logs/
 bin/
+*.launch
 *.log
+eclipse/
 
 # Local secrets and machine-specific overrides
 .env
@@ -24,3 +32,4 @@ crash-reports/
 
 # Forge / Gradle generated files
 src/generated/
+forge*changelog.txt
