@@ -38,14 +38,14 @@ public final class HttpAiService implements AiService {
     public CompletableFuture<String> ask(String question, GameContext gameContext) {
         RuntimeConfig config = runtimeConfigSupplier.get();
         ChatRequest chatRequest = promptBuilder.buildRequest(config, question, gameContext);
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder(URI.create(config.baseUrl()))
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder(URI.create(config.chatCompletionsUrl()))
                 .timeout(Duration.ofMillis(config.requestTimeoutMs()))
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.GSON.toJson(chatRequest), StandardCharsets.UTF_8));
 
-        if (config.hasApiKey()) {
-            requestBuilder.header("Authorization", "Bearer " + config.apiKey());
+        if (config.hasEffectiveApiKey()) {
+            requestBuilder.header("Authorization", "Bearer " + config.effectiveApiKey());
         }
 
         HttpClient httpClient = HttpClient.newBuilder()
