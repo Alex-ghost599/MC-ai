@@ -1,6 +1,8 @@
 package com.alex.mcaia.service;
 
+import com.alex.mcaia.config.ProviderPreset;
 import com.alex.mcaia.config.RuntimeConfig;
+import com.alex.mcaia.config.ToolChoiceMode;
 import com.alex.mcaia.context.GameContext;
 import com.alex.mcaia.exception.ApiUnavailableException;
 import com.alex.mcaia.exception.InvalidResponseException;
@@ -40,6 +42,7 @@ class HttpAiServiceTest {
             assertEquals("先补装备。", reply);
             assertEquals("Bearer local-key", authorization.get());
             assertTrue(body.get().contains("\"model\":\"qwen-plus\""));
+            assertTrue(body.get().contains("\"top_p\":1.0"));
             assertTrue(body.get().contains("这个怪能打吗"));
         } finally {
             server.stop(0);
@@ -87,17 +90,31 @@ class HttpAiServiceTest {
     void failsOnConnectionError() {
         RuntimeConfig config = new RuntimeConfig(
                 true,
-                "http://127.0.0.1:9/v1/chat/completions",
+                ProviderPreset.OLLAMA,
+                "http://127.0.0.1:9/v1",
                 "qwen-plus",
                 100,
                 100,
                 0.2D,
                 240,
+                1.0D,
+                0.0D,
+                0.0D,
+                null,
                 false,
                 false,
                 "",
                 "未配置",
-                "system prompt"
+                "system prompt",
+                false,
+                ToolChoiceMode.OFF,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                1_200
         );
         HttpAiService service = new HttpAiService(new PromptBuilder(), () -> config);
 
@@ -108,17 +125,31 @@ class HttpAiServiceTest {
     private static RuntimeConfig runtimeConfig(HttpServer server, String apiKey, int timeoutMs) {
         return new RuntimeConfig(
                 true,
-                "http://127.0.0.1:%d/v1/chat/completions".formatted(server.getAddress().getPort()),
+                ProviderPreset.CUSTOM,
+                "http://127.0.0.1:%d/v1".formatted(server.getAddress().getPort()),
                 "qwen-plus",
                 timeoutMs,
                 timeoutMs,
                 0.2D,
                 240,
+                1.0D,
+                0.0D,
+                0.0D,
+                null,
                 false,
                 false,
                 apiKey,
-                apiKey.isBlank() ? "未配置" : "本地客户端配置",
-                "system prompt"
+                apiKey.isBlank() ? "未配置" : "本地配置",
+                "system prompt",
+                false,
+                ToolChoiceMode.OFF,
+                true,
+                true,
+                true,
+                true,
+                true,
+                true,
+                1_200
         );
     }
 

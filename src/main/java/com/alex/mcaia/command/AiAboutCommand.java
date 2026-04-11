@@ -24,12 +24,18 @@ public final class AiAboutCommand {
         RuntimeConfig config = ClientConfig.snapshot();
         ChatRenderer.renderDebug(List.of(
                 "enabled = " + config.enabled(),
+                "provider = " + config.providerPreset().name(),
                 "baseUrl = " + config.baseUrl(),
                 "model = " + config.model(),
                 "requestTimeoutMs = " + config.requestTimeoutMs(),
+                "topP = " + config.topP(),
+                "presencePenalty = " + config.presencePenalty(),
+                "frequencyPenalty = " + config.frequencyPenalty(),
                 "debug = " + config.debug(),
                 "allowConcurrentRequest = " + config.allowConcurrentRequest(),
-                "apiKey = " + config.apiKeySource(),
+                "apiKey = " + config.apiKeySource() + " (" + config.maskedApiKeyTail() + ")",
+                "tools = " + config.toolsEnabled() + " / " + config.toolChoiceMode().name(),
+                "context = " + config.contextSummary(),
                 "inFlight = " + McAiAssistantMod.requestStateManager().isInFlight()
         ));
         return Command.SINGLE_SUCCESS;
