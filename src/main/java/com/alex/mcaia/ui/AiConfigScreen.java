@@ -23,6 +23,12 @@ public final class AiConfigScreen extends Screen {
     private static final int WARNING_COLOR = 0xE5C07B;
     private static final int ERROR_COLOR = 0xE06C75;
     private static final int SUCCESS_COLOR = 0x98C379;
+    static final int BASE_URL_MAX_LENGTH = 2_048;
+    static final int API_KEY_MAX_LENGTH = 512;
+    static final int MODEL_MAX_LENGTH = 256;
+    static final int SEED_MAX_LENGTH = 32;
+    static final int NUMERIC_INPUT_MAX_LENGTH = 16;
+    static final int CONTEXT_MAX_CHARS_INPUT_LENGTH = 16;
 
     private final Screen parent;
     private ConfigFormData formData = ClientConfig.currentFormData();
@@ -178,8 +184,8 @@ public final class AiConfigScreen extends Screen {
                     markDirty();
                 }));
 
-        baseUrlBox = textBox(left, rowY + 36, width - 40, formData.baseUrl, value -> formData.baseUrl = value);
-        apiKeyBox = maskedBox(left, rowY + 78, width - 150, formData.localApiKey, value -> formData.localApiKey = value);
+        baseUrlBox = textBox(left, rowY + 36, width - 40, formData.baseUrl, BASE_URL_MAX_LENGTH, value -> formData.baseUrl = value);
+        apiKeyBox = maskedBox(left, rowY + 78, width - 150, formData.localApiKey, API_KEY_MAX_LENGTH, value -> formData.localApiKey = value);
         apiKeyBox.setRevealed(showApiKey);
         addRenderableWidget(Button.builder(Component.literal(showApiKey ? "隐藏 Key" : "显示 Key"), button -> {
             showApiKey = !showApiKey;
@@ -194,15 +200,15 @@ public final class AiConfigScreen extends Screen {
         int right = width / 2 + 10;
         int rowY = 86;
 
-        modelBox = textBox(left, rowY, width - 40, formData.model, value -> formData.model = value);
-        connectTimeoutBox = textBox(left, rowY + 36, 160, formData.connectTimeoutMs, value -> formData.connectTimeoutMs = value);
-        requestTimeoutBox = textBox(left + 180, rowY + 36, 160, formData.requestTimeoutMs, value -> formData.requestTimeoutMs = value);
-        temperatureBox = textBox(left, rowY + 72, 120, formData.temperature, value -> formData.temperature = value);
-        maxTokensBox = textBox(left + 140, rowY + 72, 120, formData.maxTokens, value -> formData.maxTokens = value);
-        topPBox = textBox(left + 280, rowY + 72, 120, formData.topP, value -> formData.topP = value);
-        presencePenaltyBox = textBox(right, rowY + 36, 140, formData.presencePenalty, value -> formData.presencePenalty = value);
-        frequencyPenaltyBox = textBox(right + 160, rowY + 36, 140, formData.frequencyPenalty, value -> formData.frequencyPenalty = value);
-        seedBox = textBox(right, rowY + 72, 140, formData.seed, value -> formData.seed = value);
+        modelBox = textBox(left, rowY, width - 40, formData.model, MODEL_MAX_LENGTH, value -> formData.model = value);
+        connectTimeoutBox = textBox(left, rowY + 36, 160, formData.connectTimeoutMs, NUMERIC_INPUT_MAX_LENGTH, value -> formData.connectTimeoutMs = value);
+        requestTimeoutBox = textBox(left + 180, rowY + 36, 160, formData.requestTimeoutMs, NUMERIC_INPUT_MAX_LENGTH, value -> formData.requestTimeoutMs = value);
+        temperatureBox = textBox(left, rowY + 72, 120, formData.temperature, NUMERIC_INPUT_MAX_LENGTH, value -> formData.temperature = value);
+        maxTokensBox = textBox(left + 140, rowY + 72, 120, formData.maxTokens, NUMERIC_INPUT_MAX_LENGTH, value -> formData.maxTokens = value);
+        topPBox = textBox(left + 280, rowY + 72, 120, formData.topP, NUMERIC_INPUT_MAX_LENGTH, value -> formData.topP = value);
+        presencePenaltyBox = textBox(right, rowY + 36, 140, formData.presencePenalty, NUMERIC_INPUT_MAX_LENGTH, value -> formData.presencePenalty = value);
+        frequencyPenaltyBox = textBox(right + 160, rowY + 36, 140, formData.frequencyPenalty, NUMERIC_INPUT_MAX_LENGTH, value -> formData.frequencyPenalty = value);
+        seedBox = textBox(right, rowY + 72, 140, formData.seed, SEED_MAX_LENGTH, value -> formData.seed = value);
 
         systemPromptBox = new MultiLineEditBox(font, left, rowY + 120, width - 40, height - 270, Component.literal("systemPrompt"), Component.empty());
         systemPromptBox.setValue(formData.systemPrompt);
@@ -241,7 +247,7 @@ public final class AiConfigScreen extends Screen {
         addRenderableWidget(toggle(left, rowY + 108, "调试日志", formData.debug, value -> formData.debug = value));
         addRenderableWidget(toggle(left + 190, rowY + 108, "允许并发请求", formData.allowConcurrentRequest, value -> formData.allowConcurrentRequest = value));
 
-        contextMaxCharsBox = textBox(left, rowY + 148, 180, formData.contextMaxChars, value -> formData.contextMaxChars = value);
+        contextMaxCharsBox = textBox(left, rowY + 148, 180, formData.contextMaxChars, CONTEXT_MAX_CHARS_INPUT_LENGTH, value -> formData.contextMaxChars = value);
     }
 
     private void addValidationWidgets() {
@@ -258,8 +264,9 @@ public final class AiConfigScreen extends Screen {
                 });
     }
 
-    private EditBox textBox(int x, int y, int width, String initialValue, java.util.function.Consumer<String> consumer) {
+    private EditBox textBox(int x, int y, int width, String initialValue, int maxLength, java.util.function.Consumer<String> consumer) {
         EditBox box = new EditBox(font, x, y, width, 20, Component.empty());
+        box.setMaxLength(maxLength);
         box.setValue(initialValue == null ? "" : initialValue);
         box.setResponder(value -> {
             consumer.accept(value);
@@ -269,8 +276,9 @@ public final class AiConfigScreen extends Screen {
         return box;
     }
 
-    private MaskedEditBox maskedBox(int x, int y, int width, String initialValue, java.util.function.Consumer<String> consumer) {
+    private MaskedEditBox maskedBox(int x, int y, int width, String initialValue, int maxLength, java.util.function.Consumer<String> consumer) {
         MaskedEditBox box = new MaskedEditBox(font, x, y, width, 20, Component.empty());
+        box.setMaxLength(maxLength);
         box.setValue(initialValue == null ? "" : initialValue);
         box.setResponder(value -> {
             consumer.accept(value);
