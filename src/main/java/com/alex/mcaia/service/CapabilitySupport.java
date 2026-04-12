@@ -2,6 +2,7 @@ package com.alex.mcaia.service;
 
 public enum CapabilitySupport {
     SUPPORTED("支持"),
+    PARTIAL("部分支持"),
     UNSUPPORTED("不支持"),
     UNKNOWN("未知");
 

@@ -21,7 +21,9 @@ class ConfigValidationServiceTest {
         server.createContext("/v1/models", exchange -> respond(exchange, 200, "{\"data\":[{\"id\":\"qwen-plus\"}]}"));
         server.createContext("/v1/chat/completions", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            if (body.contains("\"tools\"")) {
+            if (body.contains("\"tool_choice\"")) {
+                respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"probe_capability\",\"arguments\":\"{\\\"ping\\\":\\\"ok\\\"}\"}}]}}]}");
+            } else if (body.contains("\"tools\"")) {
                 respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"probe_capability\",\"arguments\":\"{\\\"ping\\\":\\\"ok\\\"}\"}}]}}]}");
             } else {
                 respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}");
@@ -64,7 +66,7 @@ class ConfigValidationServiceTest {
         server.createContext("/v1/chat/completions", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             if (body.contains("\"tools\"")) {
-                respond(exchange, 400, "{\"error\":{\"message\":\"tool_choice is not supported\"}}");
+                respond(exchange, 400, "{\"error\":{\"message\":\"function calling is not supported\"}}");
             } else {
                 respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}");
             }
@@ -77,6 +79,58 @@ class ConfigValidationServiceTest {
 
             assertEquals(ValidationStatus.WARNING, result.status());
             assertEquals(CapabilitySupport.UNSUPPORTED, result.toolCapability());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void marksForcedToolChoiceFailureAsPartialSupport() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/v1/models", exchange -> respond(exchange, 200, "{\"data\":[{\"id\":\"qwen-plus\"}]}"));
+        server.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (body.contains("\"tool_choice\"")) {
+                respond(exchange, 400, "{\"error\":{\"message\":\"The tool_choice parameter does not support being set to require.\"}}");
+            } else if (body.contains("\"tools\"")) {
+                respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"probe_capability\",\"arguments\":\"{\\\"ping\\\":\\\"ok\\\"}\"}}]}}]}");
+            } else {
+                respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}");
+            }
+        });
+        server.start();
+
+        try {
+            ConfigValidationService service = new ConfigValidationService();
+            ConfigValidationResult result = service.validateBlocking(runtimeConfig(server));
+
+            assertEquals(ValidationStatus.WARNING, result.status());
+            assertEquals(CapabilitySupport.PARTIAL, result.toolCapability());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void marksAcceptedToolsWithoutToolCallsAsUnknown() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/v1/models", exchange -> respond(exchange, 200, "{\"data\":[{\"id\":\"qwen-plus\"}]}"));
+        server.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (body.contains("\"tools\"")) {
+                respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}");
+            } else {
+                respond(exchange, 200, "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}");
+            }
+        });
+        server.start();
+
+        try {
+            ConfigValidationService service = new ConfigValidationService();
+            ConfigValidationResult result = service.validateBlocking(runtimeConfig(server));
+
+            assertEquals(ValidationStatus.WARNING, result.status());
+            assertEquals(CapabilitySupport.UNKNOWN, result.toolCapability());
         } finally {
             server.stop(0);
         }
