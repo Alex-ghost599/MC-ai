@@ -55,6 +55,17 @@ class ClientConfigTest {
     }
 
     @Test
+    void keepsLongLocalApiKeyInRuntimeConfig() {
+        ConfigFormData formData = ClientConfig.defaultFormData();
+        formData.localApiKey = "dashscope_" + "a".repeat(64);
+
+        RuntimeConfig runtimeConfig = ClientConfig.toRuntimeConfig(formData);
+
+        assertEquals(formData.localApiKey, runtimeConfig.effectiveApiKey());
+        assertEquals("本地配置", runtimeConfig.apiKeySource());
+    }
+
+    @Test
     void parsesOptionalSeed() {
         ConfigFormData formData = ClientConfig.defaultFormData();
         formData.providerPreset = ProviderPreset.CUSTOM;
