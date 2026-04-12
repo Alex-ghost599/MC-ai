@@ -24,6 +24,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 public final class ConfigValidationService {
+    private static final String TOOL_PROBE_NAME = "probe_capability";
+
     public CompletableFuture<ConfigValidationResult> validate(RuntimeConfig config) {
         return CompletableFuture.supplyAsync(() -> validateBlocking(config));
     }
@@ -68,7 +70,9 @@ public final class ConfigValidationService {
 
         if (toolProbeResult.capabilitySupport() != CapabilitySupport.SUPPORTED) {
             status = ValidationStatus.WARNING;
-            if (toolProbeResult.capabilitySupport() == CapabilitySupport.UNSUPPORTED) {
+            if (toolProbeResult.capabilitySupport() == CapabilitySupport.PARTIAL) {
+                summary = "基础调用通过，tools 可用，但当前模型或接口不支持强制 tool_choice。";
+            } else if (toolProbeResult.capabilitySupport() == CapabilitySupport.UNSUPPORTED) {
                 summary = "基础调用通过，但当前模型或接口不支持 tools。";
             } else {
                 summary = "基础调用通过，但无法确认 tools 能力。";
@@ -133,12 +137,12 @@ public final class ConfigValidationService {
     }
 
     private ToolProbeResult probeTools(HttpClient client, RuntimeConfig config) {
-        JsonObject payload = buildToolProbePayload(config);
+        JsonObject payload = buildToolProbePayload(config, false);
         HttpRequest request = newRequestBuilder(config, config.chatCompletionsUrl())
                 .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.GSON.toJson(payload), StandardCharsets.UTF_8))
                 .build();
 
-        ProbeHttpResult result = executeProbe(client, request, body -> {
+        ProbeHttpResult autoResult = executeProbe(client, request, body -> {
             JsonObject json = parseJson(body);
             if (json == null) {
                 return ProbeHttpResult.failure("tool 探测返回非 JSON。");
@@ -157,16 +161,49 @@ public final class ConfigValidationService {
             return ProbeHttpResult.warning("接口接受了 tools 请求，但未返回 tool_calls。");
         });
 
-        if (result.success()) {
-            return new ToolProbeResult(CapabilitySupport.SUPPORTED, result.message());
+        if (!autoResult.success()) {
+            if (looksLikeUnsupportedToolsError(autoResult.message())) {
+                return new ToolProbeResult(CapabilitySupport.UNSUPPORTED, autoResult.message());
+            }
+            if (autoResult.warning()) {
+                return new ToolProbeResult(CapabilitySupport.UNKNOWN, autoResult.message());
+            }
+            return new ToolProbeResult(CapabilitySupport.UNKNOWN, autoResult.message());
         }
-        if (looksLikeUnsupportedToolError(result.message())) {
-            return new ToolProbeResult(CapabilitySupport.UNSUPPORTED, result.message());
+
+        JsonObject forcedPayload = buildToolProbePayload(config, true);
+        HttpRequest forcedRequest = newRequestBuilder(config, config.chatCompletionsUrl())
+                .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.GSON.toJson(forcedPayload), StandardCharsets.UTF_8))
+                .build();
+        ProbeHttpResult forcedResult = executeProbe(client, forcedRequest, body -> {
+            JsonObject json = parseJson(body);
+            if (json == null) {
+                return ProbeHttpResult.failure("强制 tool_choice 探测返回非 JSON。");
+            }
+
+            JsonArray choices = json.has("choices") ? json.getAsJsonArray("choices") : null;
+            if (choices == null || choices.isEmpty()) {
+                return ProbeHttpResult.failure("强制 tool_choice 探测返回缺少 choices。");
+            }
+
+            JsonObject message = choices.get(0).getAsJsonObject().getAsJsonObject("message");
+            if (message != null && message.has("tool_calls") && message.get("tool_calls").isJsonArray() && !message.getAsJsonArray("tool_calls").isEmpty()) {
+                return ProbeHttpResult.success("tool 探测成功，模型支持 tools 且支持强制 tool_choice。");
+            }
+
+            return ProbeHttpResult.warning("tools 探测成功，但强制 tool_choice 未返回 tool_calls。");
+        });
+
+        if (forcedResult.success()) {
+            return new ToolProbeResult(CapabilitySupport.SUPPORTED, forcedResult.message());
         }
-        if (result.warning()) {
-            return new ToolProbeResult(CapabilitySupport.UNKNOWN, result.message());
+        if (looksLikeForcedToolChoiceUnsupportedError(forcedResult.message())) {
+            return new ToolProbeResult(CapabilitySupport.PARTIAL, "tools 探测成功，但当前模型或接口不支持强制 tool_choice。");
         }
-        return new ToolProbeResult(CapabilitySupport.UNKNOWN, result.message());
+        if (looksLikeUnsupportedToolsError(forcedResult.message())) {
+            return new ToolProbeResult(CapabilitySupport.UNSUPPORTED, forcedResult.message());
+        }
+        return new ToolProbeResult(CapabilitySupport.UNKNOWN, forcedResult.message());
     }
 
     private ProbeHttpResult executeProbe(HttpClient client, HttpRequest request, ProbeResponseInterpreter interpreter) {
@@ -218,13 +255,13 @@ public final class ConfigValidationService {
         return payload;
     }
 
-    private static JsonObject buildToolProbePayload(RuntimeConfig config) {
+    private static JsonObject buildToolProbePayload(RuntimeConfig config, boolean forceToolChoice) {
         JsonObject payload = buildCompletionPayload(config);
         JsonArray tools = new JsonArray();
         JsonObject functionTool = new JsonObject();
         functionTool.addProperty("type", "function");
         JsonObject function = new JsonObject();
-        function.addProperty("name", "probe_capability");
+        function.addProperty("name", TOOL_PROBE_NAME);
         function.addProperty("description", "Capability probe.");
         JsonObject parameters = new JsonObject();
         parameters.addProperty("type", "object");
@@ -241,12 +278,25 @@ public final class ConfigValidationService {
         tools.add(functionTool);
         payload.add("tools", tools);
 
-        JsonObject toolChoice = new JsonObject();
-        toolChoice.addProperty("type", "function");
-        JsonObject functionChoice = new JsonObject();
-        functionChoice.addProperty("name", "probe_capability");
-        toolChoice.add("function", functionChoice);
-        payload.add("tool_choice", toolChoice);
+        JsonArray messages = new JsonArray();
+        JsonObject systemMessage = new JsonObject();
+        systemMessage.addProperty("role", "system");
+        systemMessage.addProperty("content", "You must call the %s tool exactly once before answering.".formatted(TOOL_PROBE_NAME));
+        messages.add(systemMessage);
+        JsonObject userMessage = new JsonObject();
+        userMessage.addProperty("role", "user");
+        userMessage.addProperty("content", "Call the %s tool with ping=\"ok\". Do not answer with plain text first.".formatted(TOOL_PROBE_NAME));
+        messages.add(userMessage);
+        payload.add("messages", messages);
+
+        if (forceToolChoice) {
+            JsonObject toolChoice = new JsonObject();
+            toolChoice.addProperty("type", "function");
+            JsonObject functionChoice = new JsonObject();
+            functionChoice.addProperty("name", TOOL_PROBE_NAME);
+            toolChoice.add("function", functionChoice);
+            payload.add("tool_choice", toolChoice);
+        }
         return payload;
     }
 
@@ -282,9 +332,23 @@ public final class ConfigValidationService {
         return false;
     }
 
-    private static boolean looksLikeUnsupportedToolError(String body) {
+    private static boolean looksLikeUnsupportedToolsError(String body) {
         String lower = body.toLowerCase(Locale.ROOT);
-        return lower.contains("tool") || lower.contains("function calling") || lower.contains("tool_choice") || lower.contains("function call");
+        return lower.contains("tools are not supported")
+                || lower.contains("tool is not supported")
+                || lower.contains("does not support tools")
+                || lower.contains("function calling is not supported")
+                || lower.contains("function call is not supported")
+                || lower.contains("does not support function calling");
+    }
+
+    private static boolean looksLikeForcedToolChoiceUnsupportedError(String body) {
+        String lower = body.toLowerCase(Locale.ROOT);
+        return lower.contains("tool_choice")
+                || lower.contains("being set to require")
+                || lower.contains("force tool")
+                || lower.contains("forced tool")
+                || lower.contains("does not support being set to require");
     }
 
     private static String userFriendlyNetworkMessage(Exception exception) {

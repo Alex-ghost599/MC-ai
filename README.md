@@ -84,6 +84,19 @@ Mods -> MC AI -> Config
 - `includeTarget`
 - `contextMaxChars`
 
+参数说明简表：
+
+- `connectTimeoutMs`：连接超时，单位毫秒，范围 `500-60000`
+- `requestTimeoutMs`：请求超时，单位毫秒，范围 `1000-120000`
+- `temperature`：范围 `0-2`，越高越随机
+- `maxTokens`：范围 `32-4096`，回答长度上限
+- `topP`：范围 `0-1`，核采样参数
+- `presencePenalty`：范围 `-2 到 2`，鼓励模型引入新内容
+- `frequencyPenalty`：范围 `-2 到 2`，减少重复表达
+- `seed`：可选整数，用于固定随机性
+
+对于 `ALIYUN_CODING`，建议优先使用该端点实际支持的模型；如果默认 `qwen-plus` 返回 `model not supported`，请改为该端点可用的 Coding 模型，例如 `qwen3-coder-plus`。
+
 内置 provider 预设：
 
 - `ALIYUN_CODING`
@@ -109,9 +122,15 @@ Mods -> MC AI -> Config
 1. 本地参数合法性检查
 2. `GET /models` 读取模型列表
 3. `POST /chat/completions` 最小 completion 探测
-4. `tools` / `tool_choice` 能力探测
+4. `tools` 自动探测
+5. 在自动探测成功后，再单独判断强制 `tool_choice` 是否支持
 
 验证失败不会阻止你保存本地配置，但界面会明确标记当前状态。
+
+说明：
+
+- 某些提供商或模型支持 `tools`，但不支持强制 `tool_choice`
+- 这类情况会在界面里显示为“部分支持”，而不是误报为“不支持 tools”
 
 ## 命令
 

@@ -29,6 +29,17 @@ public final class AiConfigScreen extends Screen {
     static final int SEED_MAX_LENGTH = 32;
     static final int NUMERIC_INPUT_MAX_LENGTH = 16;
     static final int CONTEXT_MAX_CHARS_INPUT_LENGTH = 16;
+    static final String MODEL_LABEL = "模型名（例如 qwen3-coder-plus）";
+    static final String CONNECT_TIMEOUT_LABEL = "连接超时（毫秒，500-60000）";
+    static final String REQUEST_TIMEOUT_LABEL = "请求超时（毫秒，1000-120000）";
+    static final String TEMPERATURE_LABEL = "temperature（0-2，越高越随机）";
+    static final String MAX_TOKENS_LABEL = "maxTokens（32-4096，回答长度上限）";
+    static final String TOP_P_LABEL = "topP（0-1，核采样）";
+    static final String PRESENCE_PENALTY_LABEL = "presencePenalty（-2 到 2，鼓励新内容）";
+    static final String FREQUENCY_PENALTY_LABEL = "frequencyPenalty（-2 到 2，减少重复）";
+    static final String SEED_LABEL = "seed（可选整数，固定随机性）";
+    static final String SYSTEM_PROMPT_LABEL = "System Prompt（给模型的全局规则）";
+    static final String PARAMETER_GUIDANCE = "通常优先调 temperature；topP 保持默认即可，除非你明确知道要做核采样微调。";
 
     private final Screen parent;
     private ConfigFormData formData = ClientConfig.currentFormData();
@@ -361,9 +372,18 @@ public final class AiConfigScreen extends Screen {
                 }
             }
             case MODEL_REQUEST -> {
-                guiGraphics.drawString(font, "模型名", left, baseY, LABEL_COLOR);
-                guiGraphics.drawString(font, "超时与采样参数", left, baseY + 36, LABEL_COLOR);
-                guiGraphics.drawString(font, "System Prompt", left, baseY + 116, LABEL_COLOR);
+                int right = width / 2 + 10;
+                guiGraphics.drawString(font, MODEL_LABEL, left, baseY, LABEL_COLOR);
+                guiGraphics.drawString(font, CONNECT_TIMEOUT_LABEL, left, baseY + 36, LABEL_COLOR);
+                guiGraphics.drawString(font, REQUEST_TIMEOUT_LABEL, left + 180, baseY + 36, LABEL_COLOR);
+                guiGraphics.drawString(font, TEMPERATURE_LABEL, left, baseY + 72, LABEL_COLOR);
+                guiGraphics.drawString(font, MAX_TOKENS_LABEL, left + 140, baseY + 72, LABEL_COLOR);
+                guiGraphics.drawString(font, TOP_P_LABEL, left + 280, baseY + 72, LABEL_COLOR);
+                guiGraphics.drawWordWrap(font, Component.literal(PRESENCE_PENALTY_LABEL), right, baseY + 36, 150, LABEL_COLOR);
+                guiGraphics.drawWordWrap(font, Component.literal(FREQUENCY_PENALTY_LABEL), right + 160, baseY + 36, 150, LABEL_COLOR);
+                guiGraphics.drawString(font, SEED_LABEL, right, baseY + 72, LABEL_COLOR);
+                guiGraphics.drawWordWrap(font, Component.literal(PARAMETER_GUIDANCE), left, baseY + 112, width - 40, WARNING_COLOR);
+                guiGraphics.drawString(font, SYSTEM_PROMPT_LABEL, left, baseY + 142, LABEL_COLOR);
             }
             case CONTEXT_TOOLS -> {
                 guiGraphics.drawString(font, "Tools 配置", left, baseY, LABEL_COLOR);
